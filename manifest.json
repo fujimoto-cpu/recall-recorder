@@ -1,0 +1,15 @@
+{
+  "name": "Recall — 議事録レコーダー",
+  "short_name": "Recall",
+  "description": "録音するだけで文字起こし・要約・Notion保存まで自動化する社内議事録アプリ",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f0f9ff",
+  "theme_color": "#0ea5e9",
+  "lang": "ja",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

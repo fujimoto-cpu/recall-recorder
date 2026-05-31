@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0ea5e9">
+<link rel="manifest" href="manifest.json">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<title>Recall — 議事録レコーダー</title>
+<style>
+  :root {
+    --sky-50:#f0f9ff; --sky-100:#e0f2fe; --sky-200:#bae6fd; --sky-400:#38bdf8;
+    --sky-500:#0ea5e9; --sky-600:#0284c7; --sky-700:#0369a1;
+    --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --rec:#ef4444; --ok:#10b981;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Segoe UI",sans-serif;
+    background:linear-gradient(160deg,var(--sky-50),#fff 60%); color:var(--ink);
+    min-height:100vh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .wrap { max-width:480px; margin:0 auto; padding:20px 18px 40px; }
+  header { text-align:center; margin:14px 0 22px; }
+  header h1 { font-size:24px; margin:0; letter-spacing:.04em; }
+  header h1 .dot { color:var(--sky-500); }
+  header p { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+
+  .card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:16px; box-shadow:0 1px 3px rgba(15,23,42,.04); }
+
+  /* 録音モード切替 */
+  .modes { display:flex; gap:8px; margin-bottom:18px; }
+  .mode-btn { flex:1; padding:11px 6px; border:1.5px solid var(--line); background:#fff; border-radius:12px; font-size:12.5px; font-weight:600; color:var(--muted); cursor:pointer; transition:.15s; }
+  .mode-btn.active { border-color:var(--sky-500); background:var(--sky-50); color:var(--sky-700); }
+  .mode-btn .ico { display:block; font-size:18px; margin-bottom:3px; }
+  .mode-btn:disabled { opacity:.38; cursor:not-allowed; }
+
+  /* 録音ボタン */
+  .rec-area { text-align:center; padding:8px 0 4px; }
+  .rec-btn {
+    width:108px; height:108px; border-radius:50%; border:none; cursor:pointer;
+    background:var(--sky-500); color:#fff; font-size:15px; font-weight:700;
+    box-shadow:0 8px 24px rgba(14,165,233,.35); transition:.15s; position:relative;
+  }
+  .rec-btn:active { transform:scale(.96); }
+  .rec-btn.recording { background:var(--rec); box-shadow:0 8px 24px rgba(239,68,68,.4); animation:pulse 1.6s infinite; }
+  .rec-btn.paused { background:#f59e0b; box-shadow:0 8px 24px rgba(245,158,11,.4); animation:none; }
+  @keyframes pulse { 0%,100%{box-shadow:0 8px 24px rgba(239,68,68,.4);} 50%{box-shadow:0 8px 34px rgba(239,68,68,.7);} }
+  .rec-ico { font-size:30px; display:block; margin-bottom:2px; }
+
+  .timer { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; margin:16px 0 4px; letter-spacing:.02em; }
+  .status { font-size:12.5px; color:var(--muted); min-height:18px; }
+  .status.live { color:var(--rec); font-weight:600; }
+
+  .subctrl { display:flex; gap:10px; justify-content:center; margin-top:16px; }
+  .subctrl button { padding:9px 18px; border-radius:11px; border:1.5px solid var(--line); background:#fff; font-size:13px; font-weight:600; color:var(--ink); cursor:pointer; }
+  .subctrl button:disabled { opacity:.35; cursor:not-allowed; }
+
+  /* フォーム */
+  label.fld { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:0 0 5px; }
+  .field { margin-bottom:14px; }
+  .field:last-child { margin-bottom:0; }
+  input[type=text], select, textarea {
+    width:100%; padding:11px 12px; border:1.5px solid var(--line); border-radius:11px;
+    font-size:15px; font-family:inherit; background:#fff; color:var(--ink);
+  }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--sky-400); }
+  textarea { resize:vertical; min-height:60px; }
+
+  /* プレビュー */
+  .preview { display:none; }
+  .preview.show { display:block; }
+  audio { width:100%; margin:6px 0 14px; }
+  .save-row { display:flex; gap:10px; }
+  .btn-primary { flex:1; padding:13px; border:none; border-radius:12px; background:var(--sky-500); color:#fff; font-size:14.5px; font-weight:700; cursor:pointer; }
+  .btn-primary:active { background:var(--sky-600); }
+  .btn-ghost { padding:13px 16px; border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; }
+
+  .hint { font-size:11.5px; color:var(--muted); line-height:1.55; margin-top:10px; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:var(--ink); color:#fff; padding:11px 20px; border-radius:30px; font-size:13px; opacity:0; transition:.25s; pointer-events:none; z-index:99; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .sec-title { font-size:12px; font-weight:700; color:var(--sky-700); margin:0 0 12px; letter-spacing:.04em; }
+
+  /* 今日の予定 */
+  .ev-btn { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:11px 12px; margin-bottom:8px; border:1.5px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; transition:.15s; }
+  .ev-btn:last-child { margin-bottom:0; }
+  .ev-btn.live { border-color:var(--sky-400); background:var(--sky-50); }
+  .ev-btn.selected { border-color:var(--sky-500); background:var(--sky-100); box-shadow:0 0 0 2px var(--sky-200); }
+  .ev-time { font-size:12px; font-weight:700; color:var(--sky-600); font-variant-numeric:tabular-nums; min-width:42px; }
+  .ev-title { flex:1; font-size:13.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ev-now { font-size:10.5px; font-weight:700; color:#fff; background:var(--rec); padding:2px 7px; border-radius:20px; white-space:nowrap; }
+  .ev-check { font-size:15px; color:var(--sky-500); }
+
+  /* 直近録音 */
+  .recent-item { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .recent-item:last-child { border-bottom:none; }
+  .recent-dt { font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; min-width:64px; }
+  .recent-title { flex:1; font-size:13px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .recent-proj { font-size:10.5px; color:var(--sky-600); background:var(--sky-50); padding:1px 7px; border-radius:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Recall<span class="dot">.</span></h1>
+    <p>録音するだけ。文字起こし・要約・保存は全部おまかせ</p>
+  </header>
+
+  <!-- 今日の予定 -->
+  <div class="card" id="agendaCard">
+    <p class="sec-title">📅 今日の予定</p>
+    <div id="agendaBody">
+      <button class="btn-primary" id="connectBtn">Googleと連携して予定を表示</button>
+    </div>
+    <p class="hint" id="agendaHint"></p>
+  </div>
+
+  <!-- 録音カード -->
+  <div class="card">
+    <div class="modes">
+      <button class="mode-btn active" data-mode="mic" id="modeMic">
+        <span class="ico">🎙️</span>マイク録音<br><small>対面会議</small>
+      </button>
+      <button class="mode-btn" data-mode="tab" id="modeTab">
+        <span class="ico">💻</span>画面・タブ音声<br><small>オンライン会議</small>
+      </button>
+    </div>
+
+    <div class="rec-area">
+      <button class="rec-btn" id="recBtn">
+        <span class="rec-ico" id="recIco">●</span>
+        <span id="recLabel">録音開始</span>
+      </button>
+      <div class="timer" id="timer">00:00</div>
+      <div class="status" id="status">準備OK</div>
+
+      <div class="subctrl">
+        <button id="pauseBtn" disabled>一時停止</button>
+        <button id="stopBtn" disabled>停止</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 会議メタ -->
+  <div class="card">
+    <p class="sec-title">📋 この会議について（任意・後からCORINが補完）</p>
+    <div class="field">
+      <label class="fld" for="mtgTitle">会議名</label>
+      <input type="text" id="mtgTitle" placeholder="例: kemio抹茶 缶パッケージ打ち合わせ">
+    </div>
+    <div class="field">
+      <label class="fld" for="mtgProject">案件（わかれば）</label>
+      <input type="text" id="mtgProject" placeholder="例: kemio / Armillary. / LAVANDA">
+    </div>
+    <div class="field">
+      <label class="fld" for="mtgNote">メモ</label>
+      <textarea id="mtgNote" placeholder="出席者・補足など（あれば）"></textarea>
+    </div>
+  </div>
+
+  <!-- 直近の録音 -->
+  <div class="card" id="recentCard" style="display:none">
+    <p class="sec-title">🕐 直近の録音</p>
+    <div id="recentBody"></div>
+  </div>
+
+  <!-- プレビュー & 保存 -->
+  <div class="card preview" id="previewCard">
+    <p class="sec-title">✅ 録音できた！</p>
+    <audio id="player" controls></audio>
+    <div class="save-row">
+      <button class="btn-primary" id="uploadBtn">保存して処理にまわす</button>
+      <button class="btn-ghost" id="dlBtn">⬇︎</button>
+    </div>
+    <p class="hint" id="saveHint">「保存して処理にまわす」で Google Drive に上がり、Mac が文字起こし→要約→Notion保存まで自動でやるよ。（⬇︎ は端末にダウンロード）</p>
+  </div>
+
+  <p class="hint" id="globalHint"></p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============ 設定（ゆりこがキー取得後にセット） ============
+const CONFIG = {
+  // Google Drive 直アップロード用（後でセット）。空なら録音はダウンロードのみ。
+  GOOGLE_CLIENT_ID: "",            // GCP OAuth クライアントID
+  DRIVE_FOLDER_ID: "",             // アップロード先 共有フォルダID
+  // または自前バックエンドにPOSTする場合のエンドポイント（後でセット）
+  UPLOAD_ENDPOINT: ""
+};
+
+// ============ 状態 ============
+let mode = "mic";
+let mediaRecorder = null, chunks = [], stream = null;
+let startTime = 0, pausedAccum = 0, pauseStart = 0, timerInt = null;
+let wakeLock = null;
+let lastBlob = null, lastExt = "webm";
+
+const $ = id => document.getElementById(id);
+const recBtn = $("recBtn"), recIco = $("recIco"), recLabel = $("recLabel");
+const pauseBtn = $("pauseBtn"), stopBtn = $("stopBtn");
+const timerEl = $("timer"), statusEl = $("status");
+
+// ============ モバイル判定（タブ音声はデスクトップのみ） ============
+const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+if (isMobile || !navigator.mediaDevices?.getDisplayMedia) {
+  $("modeTab").disabled = true;
+  $("modeTab").title = "オンライン会議の音声キャプチャはPC（Chrome/Edge）のみ";
+}
+$("globalHint").textContent = isMobile
+  ? "📱 iPhoneはマイク録音で対面会議を。オンライン会議の音声はPCのChrome/Edgeから録ってね。"
+  : "💻 PCはマイク録音（対面）と画面・タブ音声（オンライン会議）の両方いけるよ。";
+
+// ============ モード切替 ============
+document.querySelectorAll(".mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (btn.disabled || mediaRecorder) return;
+    mode = btn.dataset.mode;
+    document.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+// ============ mimeType 自動選択（iOS Safari は mp4） ============
+function pickMime() {
+  const cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
+  for (const c of cands) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return ""; // ブラウザ既定
+}
+
+// ============ 録音開始 ============
+async function startRec() {
+  try {
+    if (mode === "mic") {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true } });
+    } else {
+      // 画面共有でタブ音声を取得（videoトラックは録らずに捨てる）
+      const disp = await navigator.mediaDevices.getDisplayMedia({ video:true, audio:true });
+      const audioTracks = disp.getAudioTracks();
+      if (audioTracks.length === 0) {
+        disp.getTracks().forEach(t => t.stop());
+        toast("⚠️ タブ音声が取れなかった。共有ダイアログで「タブの音声を共有」にチェックしてね");
+        return;
+      }
+      // マイクも混ぜたい場合に備え、まずはタブ音声のみで録音
+      stream = new MediaStream(audioTracks);
+      disp.getVideoTracks().forEach(t => t.stop());
+    }
+  } catch (e) {
+    toast("⚠️ マイク/画面の許可が必要だよ（" + e.name + "）");
+    return;
+  }
+
+  const mime = pickMime();
+  lastExt = mime.includes("mp4") || mime.includes("aac") ? "m4a" : "webm";
+  try {
+    mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  } catch (e) {
+    mediaRecorder = new MediaRecorder(stream);
+  }
+  chunks = [];
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  mediaRecorder.onstop = onRecStop;
+  mediaRecorder.start(1000); // 1秒ごとにchunk
+
+  startTime = Date.now(); pausedAccum = 0;
+  timerInt = setInterval(updateTimer, 250);
+  await acquireWakeLock();
+
+  recBtn.classList.add("recording");
+  recIco.textContent = "■"; recLabel.textContent = "停止";
+  pauseBtn.disabled = false; stopBtn.disabled = false;
+  statusEl.textContent = (mode === "mic" ? "🎙️ マイク録音中…" : "💻 タブ音声録音中…");
+  statusEl.classList.add("live");
+  $("previewCard").classList.remove("show");
+}
+
+// ============ 一時停止/再開 ============
+function togglePause() {
+  if (!mediaRecorder) return;
+  if (mediaRecorder.state === "recording") {
+    mediaRecorder.pause(); pauseStart = Date.now();
+    recBtn.classList.remove("recording"); recBtn.classList.add("paused");
+    pauseBtn.textContent = "再開"; statusEl.textContent = "⏸ 一時停止中"; statusEl.classList.remove("live");
+    clearInterval(timerInt);
+  } else if (mediaRecorder.state === "paused") {
+    mediaRecorder.resume(); pausedAccum += Date.now() - pauseStart;
+    recBtn.classList.remove("paused"); recBtn.classList.add("recording");
+    pauseBtn.textContent = "一時停止"; statusEl.textContent = "🎙️ 録音中…"; statusEl.classList.add("live");
+    timerInt = setInterval(updateTimer, 250);
+  }
+}
+
+// ============ 停止 ============
+function stopRec() {
+  if (!mediaRecorder) return;
+  mediaRecorder.stop();
+  stream.getTracks().forEach(t => t.stop());
+  clearInterval(timerInt);
+  releaseWakeLock();
+}
+
+function onRecStop() {
+  const mime = mediaRecorder.mimeType || "audio/webm";
+  lastBlob = new Blob(chunks, { type: mime });
+  const url = URL.createObjectURL(lastBlob);
+  $("player").src = url;
+  $("previewCard").classList.add("show");
+
+  mediaRecorder = null;
+  recBtn.classList.remove("recording","paused");
+  recIco.textContent = "●"; recLabel.textContent = "録音開始";
+  pauseBtn.disabled = true; stopBtn.disabled = true; pauseBtn.textContent = "一時停止";
+  statusEl.textContent = "✅ 録音完了"; statusEl.classList.remove("live");
+  $("previewCard").scrollIntoView({ behavior:"smooth", block:"center" });
+  try { saveRecent(buildMetaSidecar(buildFilename())); renderRecent(); } catch {}
+}
+
+// ============ タイマー ============
+function updateTimer() {
+  const ms = Date.now() - startTime - pausedAccum;
+  const s = Math.floor(ms/1000);
+  const mm = String(Math.floor(s/60)).padStart(2,"0");
+  const ss = String(s%60).padStart(2,"0");
+  const hh = Math.floor(s/3600);
+  timerEl.textContent = hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+// ============ Wake Lock（画面ロック防止） ============
+async function acquireWakeLock() {
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch(e){}
+}
+function releaseWakeLock() { try { wakeLock?.release(); wakeLock = null; } catch(e){} }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && mediaRecorder && !wakeLock) acquireWakeLock();
+});
+
+// ============ ファイル名 ============
+function buildFilename() {
+  const d = new Date();
+  const p = n => String(n).padStart(2,"0");
+  const stamp = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const title = ($("mtgTitle").value || "").trim().replace(/[\/\\:*?"<>|]/g,"_").slice(0,40);
+  return `recall_${stamp}${title ? "_"+title : ""}.${lastExt}`;
+}
+function buildMetaSidecar(filename) {
+  const ev = _selectedEvent;
+  return {
+    filename,
+    recorded_at: new Date().toISOString(),
+    mtg_title: $("mtgTitle").value.trim(),
+    project_hint: $("mtgProject").value.trim(),
+    note: $("mtgNote").value.trim(),
+    mode,
+    recorder_email: _userEmail,
+    calendar_event: ev ? {
+      id: ev.id,
+      summary: ev.summary || "",
+      start: ev.start?.dateTime || ev.start?.date || "",
+      end: ev.end?.dateTime || ev.end?.date || "",
+      attendees: (ev.attendees || []).map(a => a.email).filter(Boolean)
+    } : null,
+    ua: navigator.userAgent
+  };
+}
+
+// ============ ダウンロード（暫定保存） ============
+$("dlBtn").addEventListener("click", () => {
+  if (!lastBlob) return;
+  const fn = buildFilename();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(lastBlob); a.download = fn;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("⬇︎ " + fn + " を保存した");
+});
+
+// ============ 保存（Drive or バックエンド・未設定ならダウンロード誘導） ============
+$("uploadBtn").addEventListener("click", async () => {
+  if (!lastBlob) return;
+  const fn = buildFilename();
+  const meta = buildMetaSidecar(fn);
+
+  if (CONFIG.UPLOAD_ENDPOINT) {
+    await uploadToEndpoint(fn, meta);
+  } else if (CONFIG.GOOGLE_CLIENT_ID && CONFIG.DRIVE_FOLDER_ID) {
+    await uploadToDrive(fn, meta);   // GIS実装は後続フェーズで有効化
+  } else {
+    toast("⚙️ アップロード先が未設定。今は⬇︎で保存してDriveに置いてね");
+    $("dlBtn").click();
+  }
+});
+
+// 自前バックエンドへPOST
+async function uploadToEndpoint(fn, meta) {
+  try {
+    toast("⏳ アップロード中…");
+    const fd = new FormData();
+    fd.append("audio", lastBlob, fn);
+    fd.append("meta", JSON.stringify(meta));
+    const res = await fetch(CONFIG.UPLOAD_ENDPOINT, { method:"POST", body:fd });
+    if (!res.ok) throw new Error("HTTP "+res.status);
+    toast("✅ 送信完了！処理がまわるよ");
+    resetForm();
+  } catch (e) { toast("⚠️ 送信失敗: "+e.message+"（⬇︎で保存して）"); }
+}
+
+// Google Drive 直アップロード（GIS OAuth → Drive REST multipart）
+let _accessToken = null, _tokenClient = null;
+function ensureTokenClient() {
+  if (_tokenClient) return _tokenClient;
+  _tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CONFIG.GOOGLE_CLIENT_ID,
+    scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.readonly openid email",
+    callback: () => {}
+  });
+  return _tokenClient;
+}
+function getToken() {
+  return new Promise((resolve, reject) => {
+    const tc = ensureTokenClient();
+    tc.callback = (resp) => resp && resp.access_token ? resolve(resp.access_token) : reject(new Error("認証失敗"));
+    tc.requestAccessToken({ prompt: _accessToken ? "" : "consent" });
+  });
+}
+async function driveUpload(name, blob, token) {
+  const metadata = { name, parents: [CONFIG.DRIVE_FOLDER_ID] };
+  const form = new FormData();
+  form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+  form.append("file", blob);
+  const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+    method: "POST", headers: { Authorization: "Bearer " + token }, body: form
+  });
+  if (!res.ok) throw new Error("Drive " + res.status);
+  return res.json();
+}
+async function uploadToDrive(fn, meta) {
+  try {
+    if (typeof google === "undefined" || !google.accounts) {
+      toast("⚠️ Google認証スクリプト未読込（⬇︎で保存して）"); $("dlBtn").click(); return;
+    }
+    toast("🔑 Google認証…");
+    const token = await getToken(); _accessToken = token;
+    toast("⏳ アップロード中…");
+    await driveUpload(fn, lastBlob, token);
+    // pipeline が読む meta サイドカー（音声と同じ basename）
+    const metaName = fn.replace(/\.[^.]+$/, "") + ".meta.json";
+    await driveUpload(metaName, new Blob([JSON.stringify(meta, null, 2)], { type: "application/json" }), token);
+    toast("✅ Driveに上げた！Macが文字起こし→Notion保存まで自動でやるよ");
+    resetForm();
+  } catch (e) {
+    toast("⚠️ Drive失敗: " + e.message + "（⬇︎で保存して）");
+  }
+}
+
+function resetForm() {
+  $("previewCard").classList.remove("show");
+  $("mtgTitle").value = ""; $("mtgProject").value = ""; $("mtgNote").value = "";
+  timerEl.textContent = "00:00"; statusEl.textContent = "準備OK"; lastBlob = null;
+}
+
+// ============ Googleカレンダー連携（予定表示・会議選択） ============
+let _userEmail = null, _selectedEvent = null, _todayEvents = [];
+
+function escapeHtml(s){ return (s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+async function connectGoogle() {
+  if (!CONFIG.GOOGLE_CLIENT_ID) { $("agendaHint").textContent = "⚙️ client_id 未設定（設定すると今日の予定が出るよ）"; return; }
+  if (typeof google === "undefined" || !google.accounts) { $("agendaHint").textContent = "⚠️ Google認証スクリプト未読込"; return; }
+  try {
+    $("agendaHint").textContent = "認証中…";
+    const token = await getToken(); _accessToken = token;
+    _userEmail = await fetchEmail(token);
+    const events = await fetchTodayEvents(token);
+    renderEvents(events);
+    $("agendaHint").textContent = _userEmail ? `🔓 ${_userEmail} の予定` : "";
+  } catch (e) { $("agendaHint").textContent = "連携失敗: " + e.message; }
+}
+
+async function fetchEmail(token) {
+  try {
+    const r = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + token } });
+    return (await r.json()).email || null;
+  } catch { return null; }
+}
+
+async function fetchTodayEvents(token) {
+  const now = new Date();
+  const s = new Date(now); s.setHours(0,0,0,0);
+  const e = new Date(now); e.setHours(23,59,59,999);
+  const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(s.toISOString())}&timeMax=${encodeURIComponent(e.toISOString())}&singleEvents=true&orderBy=startTime`;
+  const r = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) throw new Error("Calendar " + r.status);
+  return (await r.json()).items || [];
+}
+
+function renderEvents(events) {
+  _todayEvents = events;
+  const body = $("agendaBody");
+  if (!events.length) { body.innerHTML = '<p class="hint">今日の予定はないみたい。下で会議名を手入力してね。</p>'; return; }
+  const now = Date.now();
+  body.innerHTML = events.map((ev, i) => {
+    const st = ev.start?.dateTime || ev.start?.date;
+    const en = ev.end?.dateTime || ev.end?.date;
+    const stMs = new Date(st).getTime(), enMs = new Date(en).getTime();
+    const live = now >= stMs - 15*60000 && now <= enMs + 15*60000;
+    const t = ev.start?.dateTime ? new Date(st).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}) : "終日";
+    return `<button class="ev-btn${live?" live":""}" data-i="${i}">
+      <span class="ev-time">${t}</span>
+      <span class="ev-title">${escapeHtml(ev.summary||"(無題)")}</span>
+      ${live?'<span class="ev-now">今これ？</span>':'<span class="ev-check">▶</span>'}
+    </button>`;
+  }).join("");
+  body.querySelectorAll(".ev-btn").forEach(b => b.addEventListener("click", () => selectEvent(events[+b.dataset.i], b)));
+}
+
+function selectEvent(ev, btn) {
+  _selectedEvent = ev;
+  if (ev.summary) $("mtgTitle").value = ev.summary;
+  document.querySelectorAll(".ev-btn").forEach(b => b.classList.remove("selected"));
+  btn.classList.add("selected");
+  toast("📌 「" + (ev.summary||"無題") + "」を録音対象にしたよ");
+}
+
+$("connectBtn").addEventListener("click", connectGoogle);
+
+// ============ 直近の録音（localStorage） ============
+function saveRecent(meta) {
+  try {
+    const arr = JSON.parse(localStorage.getItem("recall_recent") || "[]");
+    arr.unshift({ title: meta.mtg_title || "(無題)", at: meta.recorded_at, project: meta.project_hint || "" });
+    localStorage.setItem("recall_recent", JSON.stringify(arr.slice(0, 10)));
+  } catch {}
+}
+function renderRecent() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem("recall_recent") || "[]"); } catch {}
+  if (!arr.length) return;
+  $("recentCard").style.display = "block";
+  $("recentBody").innerHTML = arr.slice(0, 5).map(r => {
+    const d = new Date(r.at);
+    const p = n => String(n).padStart(2,"0");
+    const dt = `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return `<div class="recent-item"><span class="recent-dt">${dt}</span><span class="recent-title">${escapeHtml(r.title)}</span>${r.project?`<span class="recent-proj">${escapeHtml(r.project)}</span>`:""}</div>`;
+  }).join("");
+}
+renderRecent();
+
+// ============ メインボタン ============
+recBtn.addEventListener("click", () => { mediaRecorder ? stopRec() : startRec(); });
+pauseBtn.addEventListener("click", togglePause);
+stopBtn.addEventListener("click", stopRec);
+
+// ============ トースト ============
+let toastT = null;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2800);
+}
+
+// ============ PWA Service Worker ============
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
